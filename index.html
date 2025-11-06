@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Number Rush — Tek Dosya HTML Oyun</title>
+  <!--
+    README (kısa):
+    - Amaç: Gösterilen sayı dizisini ezberle ve üstteki ızgaradan aynı sırayla seç.
+    - Kontroller: Tıkla/Dokun, klavyede Tab ile dolaş, Enter/Space ile seç.
+    - Ayarlar: Aşağıdaki CONFIG değişkeninden düzenlenir.
+    - Kayıt: High Score ve ses tercihi localStorage'da tutulur.
+    - Tek dosya: Harici kütüphane ve dosya YOK.
+  -->
+  <style>
+    :root{
+      --bg: #0f1222;
+      --panel: #15193a;
+      --primary: #5de4c7;
+      --accent: #7aa2f7;
+      --success: #22c55e;
+      --danger: #ef4444;
+      --muted: #9aa3b2;
+      --text: #e6e6ef;
+      --tile: #1c214b;
+      --tile-border: #28306a;
+      --tile-hover: #242b5d;
+      --shadow: 0 6px 20px rgba(0,0,0,.25);
+      --radius: 16px;
+      --radius-lg: 22px;
+      --gap: 10px;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body{
+      margin: 0;
+      background: radial-gradient(1200px 800px at 70% -10%, #19204f 0%, var(--bg) 55%);
+      color: var(--text);
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+      line-height: 1.4;
+    }
+
+    header{
+      max-width: 1100px;
+      margin: 16px auto 6px;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand{
+      display: flex; align-items: center; gap: 12px;
+      font-weight: 900; letter-spacing: .5px;
+    }
+    .logo{
+      width: 36px; height: 36px; border-radius: 10px;
+      background: linear-gradient(135deg, var(--accent), var(--primary));
+      box-shadow: var(--shadow);
+    }
+    .subtitle{ color: var(--muted); font-size: .95rem; }
+
+    main#app{
+      max-width: 1100px;
+      margin: 0 auto;
+      padding: 10px 16px 18px;
+      display: grid;
+      grid-template-rows: 1fr auto auto;
+      gap: 14px;
+      min-height: calc(100vh - 90px);
+    }
+
+    /* Üst: Izgara Alanı */
+    #grid-area{
+      background: linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.01));
+      border: 1px solid rgba(255,255,255,.06);
+      border-radius: var(--radius-lg);
+      padding: 14px;
+      box-shadow: var(--shadow);
+      display: grid;
+      align-items: stretch;
+      justify-items: stretch;
+      grid-template-columns: repeat(auto-fit, minmax(74px, 1fr));
+      gap: 10px;
+      min-height: 300px;
+    }
+
+    .tile{
+      background: var(--tile);
+      border: 1px solid var(--tile-border);
+      border-radius: 14px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: clamp(18px, 4.2vw, 28px);
+      letter-spacing: .5px;
+      padding: 12px;
+      cursor: pointer;
+      box-shadow: inset 0 -4px 0 rgba(0,0,0,.18);
+      transition: transform .08s ease, background .15s ease, box-shadow .2s ease;
+      user-select: none;
+      position: relative;
+      outline: none;
+      color: var(--text);
+    }
+    .tile:hover{ background: var(--tile-hover); transform: translateY(-1px); }
+    .tile:active{ transform: translateY(1px) scale(.98); }
+    .tile[aria-disabled="true"]{
+      pointer-events: none; opacity: .55; filter: grayscale(.1);
+    }
+    .tile--correct{
+      background: color-mix(in srgb, var(--success) 22%, var(--tile));
+      border-color: color-mix(in srgb, var(--success) 60%, var(--tile-border));
+      animation: pulse .6s ease;
+    }
+    .tile--wrong{
+      background: color-mix(in srgb, var(--danger) 22%, var(--tile));
+      border-color: color-mix(in srgb, var(--danger) 60%, var(--tile-border));
+      animation: shake .35s ease;
+    }
+    @keyframes pulse{
+      0%{ box-shadow: 0 0 0 0 rgba(34,197,94,.6); }
+      100%{ box-shadow: 0 0 0 18px rgba(34,197,94,0); }
+    }
+    @keyframes shake{
+      10%, 90% { transform: translateX(-1px); }
+      20%, 80% { transform: translateX(2px); }
+      30%, 50%, 70% { transform: translateX(-4px); }
+      40%, 60% { transform: translateX(4px); }
+    }
+
+    /* Alt: Önizleme + HUD */
+    #preview-wrap{
+      background: linear-gradient(180deg, rgba(255,255,255,.02), rgba(255,255,255,.01));
+      border: 1px solid rgba(255,255,255,.06);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      box-shadow: var(--shadow);
+      display: grid;
+      gap: 10px;
+    }
+    #preview-area{
+      min-height: 52px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: clamp(18px, 5.5vw, 28px);
+      letter-spacing: .6px;
+      color: var(--accent);
+    }
+    #preview-area .bubble{
+      background: rgba(122,162,247,.12);
+      border: 1px solid rgba(122,162,247,.35);
+      padding: 6px 12px;
+      border-radius: 999px;
+      box-shadow: inset 0 -2px 0 rgba(0,0,0,.2);
+    }
+
+    nav#hud{
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      gap: 8px;
+    }
+    .hud-left, .hud-center, .hud-right{
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    }
+    .badge{
+      background: rgba(255,255,255,.06);
+      border: 1px solid rgba(255,255,255,.09);
+      border-radius: 999px;
+      padding: 6px 10px;
+      font-weight: 700; color: var(--text);
+    }
+    .muted{ color: var(--muted); }
+
+    button.btn{
+      background: linear-gradient(180deg, #2a2f61, #1d2250);
+      color: var(--text);
+      border: 1px solid #2e3580;
+      border-radius: 12px;
+      padding: 10px 14px;
+      font-weight: 800;
+      letter-spacing: .2px;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      transition: transform .08s ease, filter .15s ease;
+    }
+    button.btn:hover{ filter: brightness(1.06); transform: translateY(-1px); }
+    button.btn:active{ transform: translateY(1px) scale(.98); }
+
+    .help{
+      font-size: .95rem;
+      color: var(--muted);
+      background: rgba(255,255,255,.03);
+      border: 1px dashed rgba(255,255,255,.12);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    footer.page{
+      max-width: 1100px;
+      margin: 0 auto 22px;
+      padding: 0 16px;
+      color: var(--muted);
+      font-size: .9rem;
+      display: flex; justify-content: space-between; align-items: center;
+      gap: 10px;
+    }
+
+    /* Küçük ekran iyileştirmeleri */
+    @media (max-width: 520px){
+      #grid-area{ grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: 8px; }
+      .tile{ border-radius: 12px; }
+      nav#hud{ grid-template-columns: 1fr; gap: 10px; }
+      .hud-left, .hud-center, .hud-right{ justify-content: center; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="logo" aria-hidden="true"></div>
+      <div>
+        <div>Number Rush</div>
+        <div class="subtitle">Sayı dizisini hatırla → ızgaradan sırayla seç</div>
+      </div>
+    </div>
+    <div class="subtitle">Tek dosya HTML • Offline • Klavye + Dokunma</div>
+  </header>
+
+  <main id="app" role="main">
+    <section id="grid-area" aria-label="Seçim ızgarası"></section>
+
+    <section id="preview-wrap" aria-label="Önizleme ve durum alanı">
+      <div id="preview-area" aria-live="polite"></div>
+      <nav id="hud">
+        <div class="hud-left">
+          <span class="badge">Level: <strong id="hud-level">1</strong></span>
+          <span class="badge">Skor: <strong id="hud-score">0</strong></span>
+          <span class="badge">High: <strong id="hud-high">0</strong></span>
+        </div>
+        <div class="hud-center">
+          <button id="startBtn" class="btn" aria-label="Oyunu Başlat">▶ Başla</button>
+          <button id="restartBtn" class="btn" aria-label="Seviyeyi Yeniden Başlat">↻ Yenile</button>
+          <button id="soundBtn" class="btn" aria-label="Sesi Aç/Kapat">🔊 Ses</button>
+          <button id="helpBtn" class="btn" aria-expanded="false" aria-controls="helpBox">❓ Yardım</button>
+        </div>
+        <div class="hud-right">
+          <span class="badge muted" id="phaseBadge">Durum: MENÜ</span>
+        </div>
+      </nav>
+      <div id="helpBox" class="help" hidden>
+        <strong>Nasıl oynanır?</strong> Kısa bir sayı dizisi sırayla gösterilecek. Gösterim bitince üstteki ızgaradan aynı sayıları
+        <em>aynı sırayla</em> seç. Doğru tamamlarsan seviye artar. Yanlışta seviye başa döner. Klavye: <kbd>Tab</kbd> ile kutular arasında gez, <kbd>Enter</kbd>/<kbd>Boşluk</kbd> ile seç.
+      </div>
+    </section>
+  </main>
+
+  <footer class="page">
+    <span>© Number Rush — HTML/CSS/JS • Tek Dosya</span>
+    <span id="status" aria-live="polite"></span>
+  </footer>
+
+  <script>
+  /* =====================
+     KONFİGÜRASyon
+  ====================== */
+  const CONFIG = {
+    START_LENGTH: 5,          // Başlangıç dizisi uzunluğu
+    PREVIEW_SHOW_MS: 800,     // Her sayının gösterim süresi
+    PREVIEW_GAP_MS: 300,      // İki sayı arası boşluk
+    MAX_NUMBER: 100,          // 1..MAX_NUMBER havuzundan benzersiz
+    DISTRACTOR_BASE: 3,       // Dikkat dağıtıcı ekstra sayı tabanı
+    ALLOW_ONE_MISTAKE: false, // Bir hata hakkı tanı
+    SOUND_DEFAULT: true       // İlk açılışta ses açık
+  };
+
+  /* ==============
+     GLOBAL STATE
+  =============== */
+  const State = {
+    BOOT: "BOOT",
+    MENU: "MENU",
+    PREVIEW: "PREVIEW",
+    INPUT: "INPUT",
+    SUCCESS: "SUCCESS",
+    FAIL: "FAIL",
+  };
+
+  const dom = {
+    grid: document.getElementById("grid-area"),
+    preview: document.getElementById("preview-area"),
+    startBtn: document.getElementById("startBtn"),
+    restartBtn: document.getElementById("restartBtn"),
+    soundBtn: document.getElementById("soundBtn"),
+    helpBtn: document.getElementById("helpBtn"),
+    helpBox: document.getElementById("helpBox"),
+    badgePhase: document.getElementById("phaseBadge"),
+    hudLevel: document.getElementById("hud-level"),
+    hudScore: document.getElementById("hud-score"),
+    hudHigh: document.getElementById("hud-high"),
+    status: document.getElementById("status"),
+  };
+
+  let app = {
+    phase: State.BOOT,
+    level: 1,
+    score: 0,
+    high: 0,
+    soundOn: CONFIG.SOUND_DEFAULT,
+    seq: [],             // hedef dizi
+    picks: [],           // oyuncunun sıralı seçimleri
+    canPick: false,
+    mistakeUsed: false,
+    ac: null,            // WebAudio
+  };
+
+  /* ==============
+     YARDIMCI ARAÇLAR
+  =============== */
+  const rndInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+  function sampleUnique(count, min, max, excludeSet=new Set()){
+    const res = [];
+    const used = new Set(excludeSet);
+    while(res.length < count){
+      const n = rndInt(min, max);
+      if(!used.has(n)){
+        used.add(n); res.push(n);
+      }
+    }
+    return res;
+  }
+  function shuffle(arr){
+    const a = arr.slice();
+    for(let i=a.length-1; i>0; i--){
+      const j = Math.floor(Math.random() * (i+1));
+      [a[i], a[j]] = [a[j], a[i]];
+    }
+    return a;
+  }
+
+  function savePrefs(){
+    try {
+      localStorage.setItem("nrush_high", String(app.high));
+      localStorage.setItem("nrush_sound", app.soundOn ? "1" : "0");
+    } catch(e){ /* ignore */ }
+  }
+  function loadPrefs(){
+    try {
+      const h = parseInt(localStorage.getItem("nrush_high"), 10);
+      if(!Number.isNaN(h)) app.high = h;
+      const s = localStorage.getItem("nrush_sound");
+      if(s === "0") app.soundOn = false;
+    } catch(e){ /* ignore */ }
+  }
+
+  function tone(freq=440, dur=0.08, type="sine", gain=0.04){
+    if(!app.soundOn) return;
+    try{
+      if(!app.ac) app.ac = new (window.AudioContext || window.webkitAudioContext)();
+      const ac = app.ac;
+      const osc = ac.createOscillator();
+      const g = ac.createGain();
+      osc.frequency.value = freq;
+      osc.type = type;
+      g.gain.value = gain;
+      osc.connect(g).connect(ac.destination);
+      const t = ac.currentTime;
+      osc.start(t);
+      osc.stop(t + dur);
+    } catch(e){ /* sessiz mod */ }
+  }
+
+  function setPhase(p){
+    app.phase = p;
+    dom.badgePhase.textContent = "Durum: " + p;
+  }
+  function setStatus(msg){
+    dom.status.textContent = msg || "";
+  }
+  function updateHUD(){
+    dom.hudLevel.textContent = app.level;
+    dom.hudScore.textContent = app.score;
+    dom.hudHigh.textContent = app.high;
+    dom.soundBtn.textContent = (app.soundOn ? "🔊 Ses" : "🔇 Ses");
+  }
+
+  function lockGrid(lock=true){
+    [...dom.grid.querySelectorAll(".tile")].forEach(el => {
+      el.setAttribute("aria-disabled", String(lock));
+      if(lock) el.tabIndex = -1; else el.tabIndex = 0;
+    });
+    app.canPick = !lock;
+  }
+
+  /* ==============
+     OYUN İSKELETİ
+  =============== */
+  function init(){
+    loadPrefs();
+    wireUI();
+    setPhase(State.MENU);
+    updateHUD();
+    renderGrid([]);
+    dom.preview.innerHTML = `<span class="bubble">Başlamak için <b>Başla</b> düğmesine bas.</span>`;
+    setStatus("Hazır.");
+  }
+
+  function wireUI(){
+    dom.startBtn.addEventListener("click", () => enterPreview(true));
+    dom.restartBtn.addEventListener("click", () => restartLevel());
+    dom.soundBtn.addEventListener("click", toggleSound);
+    dom.helpBtn.addEventListener("click", () => {
+      const nowHidden = !dom.helpBox.hidden;
+      dom.helpBox.hidden = nowHidden ? true : false; // toggle
+      dom.helpBtn.setAttribute("aria-expanded", String(!nowHidden));
+    });
+
+    dom.grid.addEventListener("click", (e) => {
+      const t = e.target.closest(".tile");
+      if(!t || !app.canPick) return;
+      selectTile(t);
+    });
+    dom.grid.addEventListener("keydown", (e) => {
+      if(!app.canPick) return;
+      if(e.key === "Enter" || e.key === " "){
+        const t = e.target.closest(".tile");
+        if(t){ e.preventDefault(); selectTile(t); }
+      }
+    });
+
+    // AudioContext user gesture için
+    window.addEventListener("pointerdown", warmAudio, { once: true });
+    window.addEventListener("keydown", warmAudio, { once: true });
+  }
+
+  function warmAudio(){
+    try{
+      if(!app.ac) app.ac = new (window.AudioContext || window.webkitAudioContext)();
+      // kısa sessiz başlatma
+      tone(660, .03, "sine", 0.001);
+    } catch(e){}
+  }
+
+  function toggleSound(){
+    app.soundOn = !app.soundOn;
+    updateHUD();
+    savePrefs();
+    if(app.soundOn) tone(880, .05, "triangle", 0.03);
+  }
+
+  function restartLevel(){
+    if(app.phase === State.PREVIEW) return; // gösterimdeyken engelle
+    setStatus("Seviye yeniden başlatılıyor…");
+    tone(220, .08, "square", 0.03);
+    enterPreview(false); // aynı seviye
+  }
+
+  function nextLevel(){
+    app.level += 1;
+    app.score += 100;
+    if(app.score > app.high){ app.high = app.score; savePrefs(); }
+    updateHUD();
+    enterPreview(false);
+  }
+
+  function failLevel(){
+    setPhase(State.FAIL);
+    tone(180, .12, "sawtooth", 0.06);
+    // Hata mantığı
+    if(CONFIG.ALLOW_ONE_MISTAKE && !app.mistakeUsed){
+      app.mistakeUsed = true;
+      setStatus("Hata! Bir hakkın kaldı, devam et.");
+      setPhase(State.INPUT);
+      return;
+    }
+    setStatus("Yanlış seçim. Seviye başa döndü.");
+    app.score = Math.max(0, app.score - 25);
+    app.mistakeUsed = false;
+    updateHUD();
+    // Aynı seviyeyi yeniden başlat
+    setTimeout(() => enterPreview(false), 500);
+  }
+
+  /* ==============
+     SEVİYE OLUŞTURMA
+  =============== */
+  function makeSequence(len){
+    return sampleUnique(len, 1, CONFIG.MAX_NUMBER);
+  }
+
+  function computeGridNumbers(seq, level){
+    const distractorCount = Math.min(CONFIG.DISTRACTOR_BASE + Math.floor(level/2), 10);
+    const distractors = sampleUnique(distractorCount, 1, CONFIG.MAX_NUMBER, new Set(seq));
+    const combined = seq.concat(distractors);
+    return shuffle(combined);
+  }
+
+  function renderGrid(numbers){
+    dom.grid.innerHTML = "";
+    if(numbers.length === 0){
+      // boş ekran
+      for(let i=0;i<12;i++){
+        const ph = document.createElement("div");
+        ph.className = "tile";
+        ph.setAttribute("aria-disabled","true");
+        ph.textContent = "—";
+        dom.grid.appendChild(ph);
+      }
+      lockGrid(true);
+      return;
+    }
+    const frag = document.createDocumentFragment();
+    numbers.forEach(n => {
+      const btn = document.createElement("button");
+      btn.className = "tile";
+      btn.type = "button";
+      btn.textContent = n;
+      btn.dataset.num = String(n);
+      btn.setAttribute("role", "button");
+      btn.setAttribute("aria-label", "Sayı " + n);
+      btn.tabIndex = 0;
+      frag.appendChild(btn);
+    });
+    dom.grid.appendChild(frag);
+  }
+
+  function selectTile(el){
+    if(!app.canPick) return;
+    const n = parseInt(el.dataset.num, 10);
+    const target = app.seq[app.picks.length];
+    if(n === target){
+      app.picks.push(n);
+      el.classList.remove("tile--wrong");
+      el.classList.add("tile--correct");
+      el.setAttribute("aria-disabled","true");
+      tone(520 + app.picks.length * 60, .05, "triangle", 0.03);
+      if(app.picks.length === app.seq.length){
+        setStatus("Doğru! Seviye atlıyorsun.");
+        setPhase(State.SUCCESS);
+        lockGrid(true);
+        setTimeout(nextLevel, 400);
+      }
+    } else {
+      el.classList.add("tile--wrong");
+      failLevel();
+    }
+  }
+
+  /* ==============
+     AKIŞ
+  =============== */
+  async function enterPreview(resetAll){
+    if(resetAll){
+      app.level = 1;
+      app.score = 0;
+      app.mistakeUsed = false;
+      updateHUD();
+    }
+    setPhase(State.PREVIEW);
+    app.picks = [];
+    app.canPick = false;
+    app.seq = makeSequence(CONFIG.START_LENGTH + (app.level - 1));
+    const numbers = computeGridNumbers(app.seq, app.level);
+    renderGrid(numbers);
+    lockGrid(true);
+    await playPreview(app.seq);
+    setPhase(State.INPUT);
+    setStatus("Sırayla seç!");
+    lockGrid(false);
+    // odağı ilk tile'a ver
+    const first = dom.grid.querySelector(".tile");
+    if(first) first.focus();
+  }
+
+  function sleep(ms){ return new Promise(res => setTimeout(res, ms)); }
+
+  async function playPreview(seq){
+    dom.preview.innerHTML = "";
+    setStatus("Dizi gösteriliyor…");
+    // kısa bip ile her sayı
+    for(let i=0; i<seq.length; i++){
+      const n = seq[i];
+      dom.preview.innerHTML = `<span class="bubble">${n}</span>`;
+      tone(400 + i*40, .06, "sine", 0.03);
+      await sleep(CONFIG.PREVIEW_SHOW_MS);
+      dom.preview.textContent = "";
+      await sleep(CONFIG.PREVIEW_GAP_MS);
+    }
+    dom.preview.innerHTML = `<span class="bubble">Şimdi sırayla seç!</span>`;
+  }
+
+  // Başlat
+  init();
+  </script>
+</body>
+</html>
